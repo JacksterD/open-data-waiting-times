@@ -5,16 +5,10 @@ get <- function(id) { u <- fromJSON(paste0("https://www.opendata.nhs.scot/api/3/
 h <- function(x) cat("\n\n#####", x, "\n")
 look <- get("6f2e3da0-b1b5-46cc-ac04-78495daedfa3")
 h("specialty lookup"); print(names(look)); print(nrow(look)); print(look %>% count(specialty) %>% filter(n > 1)); print(look %>% filter(grepl("Z9|^All|General Surg|excl", paste(specialty, specialty_name))))
-for (z in list(c("31", "58527343-a930-4058-bf9e-3c6e5cb04010", "hbt"), c("62", "23b3bbf7-7a37-4f86-974b-6360d6748e08", "hb"))) {
-  d <- get(z[2]); h(paste("cancer", z[1])); print(names(d)); print(range(d$quarter)); print(d %>% count(cancer_type)); print(d %>% filter(.data[[z[3]]] == "S92000003") %>% nrow())
-  r <- names(d)[grepl("^number_of_eligible_referrals[0-9]+day_standard$", names(d))]; w <- names(d)[grepl("within[0-9]+days$", names(d))]
-  print(d %>% filter(quarter %in% c("2025Q2", max(quarter))) %>% group_by(quarter, cancer_type) %>% summarise(ref = sum(.data[[r]], na.rm = TRUE), within = sum(.data[[w]], na.rm = TRUE), .groups = "drop"))
-  print(d %>% count(.data[[z[3]]]))
-}
 planned <- function(id, name, datecol, vals) {
-  d <- get(id); h(name); print(names(d)); d$dt <- d[[datecol]]; latest <- sort(unique(d$dt), decreasing = TRUE); print(head(latest, 3)); if ("patient_type" %in% names(d)) print(d %>% count(patient_type))
+  d <- get(id); if (any(grepl("week_wait$", names(d)))) d$number_waiting <- rowSums(d[grepl("week_wait$", names(d))], na.rm = TRUE); h(name); print(names(d)); d$dt <- d[[datecol]]; latest <- sort(unique(d$dt), decreasing = TRUE); print(head(latest, 3)); if ("patient_type" %in% names(d)) print(d %>% count(patient_type))
   j <- d %>% left_join(look %>% distinct(specialty, .keep_all = TRUE) %>% select(specialty, specialty_name), by = "specialty")
-  for (t in latest[c(1, 5)]) { cat("\n--", t, "\n"); x <- j %>% filter(dt == t, hbt == "S92000003")
+  for (t in intersect(c(latest[1], 20250930), latest)) { cat("\n--", t, "\n"); x <- j %>% filter(dt == t, hbt == "S92000003")
     print(x %>% mutate(kind = case_when(is.na(specialty_name) ~ paste("NOT IN LOOKUP:", specialty), grepl("^Z9|^All", specialty) | grepl("^All", specialty_name) ~ paste("ALL ROW:", specialty, specialty_name), grepl("excl Vasc|General Surgery|Vascular", specialty_name) ~ paste(specialty, specialty_name), TRUE ~ "other named")) %>% group_by(patient_type = if ("patient_type" %in% names(x)) patient_type else "-", kind) %>% summarise(rows = n(), across(all_of(vals), ~ sum(.x, na.rm = TRUE)), .groups = "drop")) }
   invisible(j)
 }
