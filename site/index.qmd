@@ -27,10 +27,10 @@ wpFiltered = wpData
 
 wpLatest = wpFiltered.length ? wpFiltered[wpFiltered.length - 1] : null
 
-bandOrder = ["0–26 weeks", "26–52 weeks", "52–78 weeks", "Over 78 weeks"]
+bandOrder = ["0–24 weeks", "24–52 weeks", "52–78 weeks", "Over 78 weeks"]
 bands = wpFiltered.flatMap(d => [
-  { date: d.date, band: "0–26 weeks",    value: d.w1 },
-  { date: d.date, band: "26–52 weeks",   value: d.w2 },
+  { date: d.date, band: "0–24 weeks",    value: d.w1 },
+  { date: d.date, band: "24–52 weeks",   value: d.w2 },
   { date: d.date, band: "52–78 weeks",   value: d.w3 },
   { date: d.date, band: "Over 78 weeks", value: d.w4 }
 ])
@@ -250,8 +250,8 @@ Plot.plot({
       y: d => d.w1 + d.w2 + d.w3 + d.w4,
       title: d => [
         fmtMonth(d.date),
-        `0–26 weeks: ${fmtNum(d.w1)}`,
-        `26–52 weeks: ${fmtNum(d.w2)}`,
+        `0–24 weeks: ${fmtNum(d.w1)}`,
+        `24–52 weeks: ${fmtNum(d.w2)}`,
         `52–78 weeks: ${fmtNum(d.w3)}`,
         `Over 78 weeks: ${fmtNum(d.w4)}`,
         `Total: ${fmtNum(d.w1 + d.w2 + d.w3 + d.w4)}`
