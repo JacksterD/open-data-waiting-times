@@ -15,4 +15,18 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           packages: readr, dplyr, tidyr, stringr, lubridate, janitor, jsonlite, phsmethods
-      - run: Rscript pipeline/look.R
+      - name: Old version
+        run: |
+          git fetch -q --depth 1 origin main && git show FETCH_HEAD:pipeline/build-data.R > /tmp/old.R
+          mkdir -p /tmp/old/site && cd /tmp/old && Rscript /tmp/old.R
+      - name: New version
+        run: Rscript pipeline/build-data.R
+      - uses: quarto-dev/quarto-actions/setup@v2
+      - run: quarto render site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compare
+          path: |
+            /tmp/old/site/data
+            site/data
+            site/_site
