@@ -23,10 +23,24 @@ jobs:
         run: Rscript pipeline/build-data.R
       - uses: quarto-dev/quarto-actions/setup@v2
       - run: quarto render site
-      - uses: actions/upload-artifact@v4
-        with:
-          name: compare
-          path: |
-            /tmp/old/site/data
-            site/data
-            site/_site
+      - name: Compare
+        run: |
+          cat > /tmp/compare.py <<'PY'
+          import json, collections
+          O, N = '/tmp/old/site/data/', 'site/data/'
+          keys = dict(waiting_profile=['hb','ptype','spec','date'], balance=['hb','ptype','spec','date'], target12=['hb','ptype','spec','date'], cancer31=['hb','date'], cancer62=['hb','date'], diagnostics=['hb','type','desc','date','grp'], ae=['hb','loc','date'])
+          D = {}
+          for n, k in keys.items():
+              o, w = [{tuple(r[c] for c in k): r for r in json.load(open(p+n+'.json'))} for p in (O, N)]; D[n] = (o, w)
+              assert len(w) == len(json.load(open(N+n+'.json'))), 'duplicate rows in '+n
+              ch = [x for x in o if x in w and o[x] != w[x]]; spec = k.index('spec') if 'spec' in k else None
+              print(f'== {n}: old {len(o)}, new {len(w)}, gone {len([x for x in o if x not in w])}, added {len([x for x in w if x not in o])}, changed {len(ch)}')
+              if spec is not None: print('   changed specs:', dict(collections.Counter(x[spec] for x in ch)), ' added specs:', dict(collections.Counter(x[spec] for x in w if x not in o)))
+              if 'cancer' in n: print('   pct changed:', sum(o[x]['pct'] != w[x]['pct'] for x in ch), ' exactly halved:', sum(o[x]['referrals'] == 2*w[x]['referrals'] for x in ch), 'of', len(ch), [(x, o[x], w[x]) for x in ch if o[x]['pct'] != w[x]['pct'] or o[x]['referrals'] != 2*w[x]['referrals']][:6])
+          for t in ('New Outpatient', 'Inpatient/Day case'):
+              for d in ('2025-09-30', '2026-09-30'):
+                  x = ('Scotland', t, 'All', d); print(t, d, *[sum(D['waiting_profile'][i][x][w] for w in ('w1','w2','w3','w4')) for i in (0, 1)], 'over 52 weeks', *[D['waiting_profile'][i][x]['w3']+D['waiting_profile'][i][x]['w4'] for i in (0, 1)]); print('  target', D['target12'][0][x], D['target12'][1][x]); print('  balance', D['balance'][0][x]['add'], D['balance'][1][x]['add'], D['balance'][0][x]['rem'], D['balance'][1][x]['rem'])
+          for n in ('cancer31', 'cancer62'):
+              for d in ('2025-06-30','2025-09-30','2025-12-31','2026-03-31','2026-06-30','2026-09-30'): print(n, d, D[n][0][('Scotland', d)], D[n][1][('Scotland', d)])
+          PY
+          python3 /tmp/compare.py
