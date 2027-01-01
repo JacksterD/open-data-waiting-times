@@ -5,7 +5,7 @@
 # This script does the heavy lifting ONCE, at build time (locally or in CI):
 #   1. fetches the live NHS Scotland open data from the CKAN API
 #   2. wrangles + PRE-AGGREGATES it to the exact grain each chart needs
-#      (including an "All" specialty roll-up)
+#      (keeping the published "All" specialties total)
 #   3. writes compact JSON into site/data/ for the Quarto dashboard to read
 #
 # Because all aggregation happens here, the published site is fully static:
@@ -85,8 +85,22 @@ write_data <- function(df, name) {
 }
 
 # --- Specialty lookup ------------------------------------------------------
+# The lookup has no entry for Z9, the published "all specialties" total, so add
+# it. "All" then comes straight from the source instead of being added up here.
 specialty_lookup <- read_ckan_csv("6f2e3da0-b1b5-46cc-ac04-78495daedfa3") %>%
-  clean_names()
+  clean_names() %>%
+  filter(specialty != "Z9") %>%
+  add_row(specialty = "Z9", specialty_name = "All")
+
+# Stop the build, rather than publish wrong figures, if any group lacks its total
+check_totals <- function(df, is_total, ...) {
+  missing <- df %>%
+    group_by(...) %>%
+    summarise(totals = sum({{ is_total }}), .groups = "drop") %>%
+    filter(totals == 0)
+  if (nrow(missing) > 0) stop(nrow(missing), " groups have no published total row")
+  df
+}
 
 # ===========================================================================
 # Waiting Profile tab  (ongoing waits / stage of treatment)
@@ -100,7 +114,7 @@ raw <- read_ckan_csv("093f04a5-bb8f-4ce6-9016-d4fa0a912630") %>%
   add_area_name("hbt") %>%
   left_join(specialty_lookup, by = c("specialty" = "specialty")) %>%
   filter(!is.na(specialty_name)) %>%
-  filter(specialty_name != "General Surgery (excl Vascular)") %>%
+  check_totals(specialty == "Z9", hbt, patient_type, month_date) %>%
   mutate(
     w1 = less_than4week_wait + x4to8week_wait + x8to12week_wait +
       x12to16week_wait + x16to20week_wait + x20to24week_wait,
@@ -115,18 +129,13 @@ raw <- read_ckan_csv("093f04a5-bb8f-4ce6-9016-d4fa0a912630") %>%
 # Some datasets don't carry patient_type; guard against that.
 if (!"patient_type" %in% names(raw)) raw$patient_type <- "All"
 
-# Aggregate to (board, patient type, specialty, month)
+# Aggregate to (board, patient type, specialty, month). Both "General Surgery"
+# and "General Surgery (excl Vascular)" stay: most boards use one or the other.
 by_specialty <- raw %>%
   group_by(hb_name, patient_type, spec = specialty_name, date = month_date) %>%
   summarise(across(c(w1, w2, w3, w4), ~ sum(.x, na.rm = TRUE)), .groups = "drop")
 
-# "All" specialty roll-up so the browser never has to aggregate
-all_specialties <- raw %>%
-  group_by(hb_name, patient_type, date = month_date) %>%
-  summarise(across(c(w1, w2, w3, w4), ~ sum(.x, na.rm = TRUE)), .groups = "drop") %>%
-  mutate(spec = "All")
-
-waiting_profile <- bind_rows(by_specialty, all_specialties) %>%
+waiting_profile <- by_specialty %>%
   transmute(
     hb = hb_name,
     ptype = patient_type,
@@ -153,7 +162,7 @@ raw_bal <- read_ckan_csv("10dd6ca4-1868-464c-8d20-7f9261070484") %>%
   add_area_name("hbt") %>%
   left_join(specialty_lookup, by = c("specialty" = "specialty")) %>%
   filter(!is.na(specialty_name)) %>%
-  filter(specialty_name != "General Surgery (excl Vascular)")
+  check_totals(specialty == "Z9", hbt, patient_type, date)
 
 if (!"patient_type" %in% names(raw_bal)) raw_bal$patient_type <- "All"
 
@@ -161,12 +170,7 @@ bal_by_specialty <- raw_bal %>%
   group_by(hb_name, patient_type, spec = specialty_name, date) %>%
   summarise(across(all_of(bal_cols), ~ sum(.x, na.rm = TRUE)), .groups = "drop")
 
-bal_all <- raw_bal %>%
-  group_by(hb_name, patient_type, date) %>%
-  summarise(across(all_of(bal_cols), ~ sum(.x, na.rm = TRUE)), .groups = "drop") %>%
-  mutate(spec = "All")
-
-balance <- bind_rows(bal_by_specialty, bal_all) %>%
+balance <- bal_by_specialty %>%
   transmute(
     hb = hb_name,
     ptype = patient_type,
@@ -199,7 +203,7 @@ raw_wt <- read_ckan_csv("4c091d26-1492-41e5-9577-832cbc1cd4cf") %>%
   add_area_name("hbt") %>%
   left_join(specialty_lookup, by = c("specialty" = "specialty")) %>%
   filter(!is.na(specialty_name)) %>%
-  filter(specialty_name != "General Surgery (excl Vascular)")
+  check_totals(specialty == "Z9", hbt, patient_type, date)
 
 if (!"patient_type" %in% names(raw_wt)) raw_wt$patient_type <- "All"
 
@@ -218,10 +222,8 @@ summarise_target <- function(df, ...) {
 
 wt_by_specialty <- summarise_target(raw_wt, hb_name, patient_type,
                                     spec = specialty_name, date)
-wt_all <- summarise_target(raw_wt, hb_name, patient_type, date) %>%
-  mutate(spec = "All")
 
-target12 <- bind_rows(wt_by_specialty, wt_all) %>%
+target12 <- wt_by_specialty %>%
   transmute(
     hb = hb_name,
     ptype = patient_type,
@@ -307,7 +309,10 @@ build_cancer <- function(resource_id, code_col, ref_col, within_col) {
   raw <- read_ckan_csv(resource_id) %>%
     clean_names() %>%
     add_area_name(code_col) %>%
-    filter(!is.na(hb_name), hb_name != "Scotland")
+    filter(!is.na(hb_name), hb_name != "Scotland") %>%
+    # Each board also has a row per cancer type; adding those would double count
+    check_totals(cancer_type == "All Cancer Types", hb_name, quarter) %>%
+    filter(cancer_type == "All Cancer Types")
 
   board <- raw %>%
     group_by(hb_name, quarter) %>%
