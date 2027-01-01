@@ -74,6 +74,10 @@ against the live open data, renders the Quarto site, and deploys it to GitHub
 Pages. Network calls to the open-data API are retried with backoff so a transient
 failure doesn't break the build.
 
+GitHub turns off scheduled workflows in public repositories after 60 days without
+activity, so the `keep-schedule-alive` job re-enables the workflow on every run.
+If the weekly builds ever stop, re-enable the workflow from the **Actions** tab.
+
 Pages is configured under **Settings → Pages** with **Source: GitHub Actions**.
 
 ## Original R Shiny app
