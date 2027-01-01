@@ -103,7 +103,7 @@ waitLong = t12Filtered.flatMap(d => [
 //| output: false
 // ---- Diagnostic Waits data ------------------------------------------------
 diagData   = FileAttachment("data/diagnostics.json").json()
-diagGroups = ["0 to 4 weeks", "4 to 8 weeks", "8 to 18 weeks", "4 to 12 months", "Over 1 year", "Other"]
+diagGroups = ["0 to 4 weeks", "4 to 8 weeks", "8 to 26 weeks", "6 to 12 months", "Over 1 year", "Other"]
 diagBoards = uniqSorted(diagData.map(d => d.hb))
 diagTypes  = uniqSorted(diagData.map(d => d.type))
 diagDescs  = uniqSorted(diagData.filter(d => d.type === diagType).map(d => d.desc))
@@ -189,7 +189,7 @@ viewof wpSpec = Inputs.select(wpSpecs, { label: "Specialty", value: "All" })
 ### Row {.info-row}
 
 ::: {.info-box}
-**Treatment Time Guarantee:** eligible inpatient/day-case patients have a legal right to start treatment within **12 weeks (84 days)** of it being agreed, alongside an **18-week** referral-to-treatment standard (90% of patients). This view shows the ongoing list by how long people have already waited.
+**Treatment Time Guarantee:** eligible inpatient/day-case patients have a legal right to start treatment within **12 weeks (84 days)** of it being agreed, alongside an **18-week** referral-to-treatment standard (90% of patients). This view shows ongoing waits by length so far. It counts waits, not people: someone on two lists is counted twice. Revised national rules for measuring waits have applied since July 2025, so compare with earlier periods with care.
 :::
 
 ### Row {height="160px" .stat-row}
@@ -197,14 +197,14 @@ viewof wpSpec = Inputs.select(wpSpecs, { label: "Specialty", value: "All" })
 ```{ojs}
 html`<div class="stat-grid">
   <div class="stat-card primary">
-    <div class="stat-label">Total on Waiting List</div>
+    <div class="stat-label">Total Ongoing Waits</div>
     <div class="stat-value">${wpLatest ? fmtNum(wpLatest.total) : "—"}</div>
-    <div class="stat-sub">${wpLatest ? fmtMonth(wpLatest.date) : ""}</div>
+    <div class="stat-sub">${wpLatest ? `${wpPtype}, ${fmtMonth(wpLatest.date)}` : ""}</div>
   </div>
   <div class="stat-card danger">
-    <div class="stat-label">Waiting Over 52 Weeks</div>
+    <div class="stat-label">Waits Over 52 Weeks</div>
     <div class="stat-value">${wpLatest ? fmtNum(wpLatest.w3 + wpLatest.w4) : "—"}</div>
-    <div class="stat-sub">${wpLatest ? fmtMonth(wpLatest.date) : ""}</div>
+    <div class="stat-sub">${wpLatest ? `${wpPtype}, ${fmtMonth(wpLatest.date)}` : ""}</div>
   </div>
 </div>`
 ```
@@ -213,19 +213,19 @@ html`<div class="stat-grid">
 
 
 ```{ojs}
-//| title: Total Number of Patients on Waiting List
+//| title: Total Number of Ongoing Waits
 Plot.plot({
   height: 420,
   marginLeft: 70,
   x: { label: null },
-  y: { grid: true, label: "Number of patients", tickFormat: "~s" },
+  y: { grid: true, label: "Number of waits", tickFormat: "~s" },
   marks: [
     Plot.areaY(wpFiltered, { x: "date", y: "total", fill: "#0078D4", fillOpacity: 0.12 }),
     Plot.lineY(wpFiltered, { x: "date", y: "total", stroke: "#0078D4", strokeWidth: 2 }),
     Plot.ruleY([0]),
     Plot.tip(wpFiltered, Plot.pointerX({
       x: "date", y: "total",
-      title: d => `${fmtMonth(d.date)}\n${fmtNum(d.total)} patients`
+      title: d => `${fmtMonth(d.date)}\n${fmtNum(d.total)} waits`
     }))
   ]
 })
@@ -235,12 +235,12 @@ Plot.plot({
 
 
 ```{ojs}
-//| title: Breakdown of Patient Waiting Times
+//| title: Ongoing Waits by Length of Wait
 Plot.plot({
   height: 420,
   marginLeft: 70,
   x: { label: null },
-  y: { grid: true, label: "Patients waiting", tickFormat: "~s" },
+  y: { grid: true, label: "Number of waits", tickFormat: "~s" },
   color: { legend: true, domain: bandOrder, range: ["#90CAF9", "#42A5F5", "#1976D2", "#0D47A1"] },
   marks: [
     Plot.areaY(bands, { x: "date", y: "value", fill: "band", order: bandOrder }),
@@ -310,7 +310,7 @@ Plot.plot({
   height: 500,
   marginLeft: 70,
   x: { label: null },
-  y: { grid: true, label: "Number of Patients", tickFormat: "~s" },
+  y: { grid: true, label: "Number of Waits", tickFormat: "~s" },
   color: { legend: true, domain: ["Additions", "Removals"], range: ["#FF7043", "#00897B"] },
   marks: [
     Plot.lineY(addRem, { x: "date", y: "value", stroke: "series", strokeWidth: 2 }),
@@ -333,7 +333,7 @@ Plot.plot({
   height: 500,
   marginLeft: 70,
   x: { label: null },
-  y: { grid: true, label: "Net Change in Number of Patients", tickFormat: "~s" },
+  y: { grid: true, label: "Net Change in Number of Waits", tickFormat: "~s" },
   marks: [
     Plot.rectY(balFiltered, {
       x: "date", y: "bal", interval: "3 months",
@@ -390,7 +390,7 @@ viewof t12Spec = Inputs.select(t12Specs, { label: "Specialty", value: "All" })
 ### Row {.info-row}
 
 ::: {.info-box}
-Measures the share of treated patients seen within 12 weeks. Scotland's **Treatment Time Guarantee** gives a legal right to inpatient/day-case treatment within **12 weeks**, and the standard for a first outpatient appointment is **12 weeks for 95%** of patients.
+Measures how long patients had waited when they were seen or treated. It does not count those still waiting. Scotland's **Treatment Time Guarantee** gives a legal right to inpatient/day-case treatment within **12 weeks**, and the standard for a first outpatient appointment is **12 weeks for 95%** of patients. Revised national rules for measuring waits have applied since July 2025, so compare with earlier periods with care.
 :::
 
 ### Row {height="160px" .stat-row}
@@ -403,7 +403,7 @@ html`<div class="stat-grid">
     <div class="stat-sub">${t12Latest ? fmtQuarter(t12Latest.date) : ""}</div>
   </div>
   <div class="stat-card danger">
-    <div class="stat-label">Waiting Over 12 Weeks</div>
+    <div class="stat-label">Seen After 12 Weeks</div>
     <div class="stat-value">${t12Latest ? fmtNum(t12Latest.over12) : "—"}</div>
     <div class="stat-sub">${t12Latest ? fmtQuarter(t12Latest.date) : ""}</div>
   </div>
@@ -437,7 +437,7 @@ Plot.plot({
 
 
 ```{ojs}
-//| title: Cumulative Number of Patients Treated
+//| title: Total Number of Patients Treated Each Quarter
 Plot.plot({
   height: 420,
   marginLeft: 70,
@@ -539,12 +539,12 @@ html`<div class="stat-grid">
 
 
 ```{ojs}
-//| title: Diagnostic Waiting Patients Over Time
+//| title: Ongoing Diagnostic Waits Over Time
 Plot.plot({
   height: 560,
   marginLeft: 70,
   x: { label: null },
-  y: { grid: true, label: "Number of Patients Waiting", tickFormat: "~s" },
+  y: { grid: true, label: "Number of Waits", tickFormat: "~s" },
   color: {
     legend: true,
     domain: diagGroups,
@@ -579,7 +579,7 @@ viewof cancerHb = Inputs.select(cancerBoards, { label: "Health Board", value: bo
 ### Row {.info-row}
 
 ::: {.info-box}
-Two national standards, each **95%**: the **31-day standard** (decision to treat to first cancer treatment) and the **62-day standard** (urgent suspicion-of-cancer referral to first cancer treatment).
+Two national standards, each **95%**: the **31-day standard** (decision to treat to first cancer treatment) and the **62-day standard** (urgent suspicion-of-cancer referral to first cancer treatment). The latest quarter is provisional.
 :::
 
 ### Row {height="160px" .stat-row}
@@ -657,22 +657,22 @@ viewof aeLoc = Inputs.select(aeLocs, { label: "Treatment Location" })
 ### Row {.info-row}
 
 ::: {.info-box}
-Scotland's **4-hour standard** is for **95%** of A&E attendances to be admitted, discharged or transferred within four hours of arrival, with a longer-term aim of 98%.
+Scotland's **4-hour standard** is for **95%** of A&E attendances to be admitted, discharged or transferred within four hours of arrival, with a longer-term aim of 98%. These weekly figures cover only the larger (type 1) emergency departments, so Public Health Scotland advises against using them to judge performance against the standard.
 :::
 
 ### Row {height="160px" .stat-row}
 
 ```{ojs}
 html`<div class="stat-grid">
-  <div class="stat-card ${ragTheme(aeLatest ? aeLatest.p4 : null)}">
+  <div class="stat-card primary">
     <div class="stat-label">Within 4 Hours</div>
     <div class="stat-value">${aeLatest && aeLatest.p4 != null ? aeLatest.p4.toFixed(1) + "%" : "—"}</div>
-    <div class="stat-sub">${aeLatest ? fmtWeek(aeLatest.date) : ""}</div>
+    <div class="stat-sub">${aeLatest ? `Week ending ${fmtWeek(aeLatest.date)}` : ""}</div>
   </div>
   <div class="stat-card primary">
     <div class="stat-label">Total Attendances</div>
     <div class="stat-value">${aeLatest ? fmtNum(aeLatest.att) : "—"}</div>
-    <div class="stat-sub">${aeLatest ? fmtWeek(aeLatest.date) : ""}</div>
+    <div class="stat-sub">${aeLatest ? `Week ending ${fmtWeek(aeLatest.date)}` : ""}</div>
   </div>
 </div>`
 ```
@@ -680,7 +680,7 @@ html`<div class="stat-grid">
 ### Row
 
 ```{ojs}
-//| title: Total A&E Attendances
+//| title: Total Emergency Department Attendances
 Plot.plot({
   height: 420,
   marginLeft: 70,
@@ -701,7 +701,7 @@ Plot.plot({
 ### Row
 
 ```{ojs}
-//| title: A&E Waiting Time Breakdown
+//| title: Emergency Department Waiting Time Breakdown
 Plot.plot({
   height: 420,
   marginLeft: 70,

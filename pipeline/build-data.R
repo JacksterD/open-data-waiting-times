@@ -74,6 +74,8 @@ add_area_name <- function(df, code_col = "hbt") {
         "Scotland",
         suppressWarnings(match_area(.data[[code_col]]))
       ),
+      # A national board, not an area, so match_area() doesn't know it
+      hb_name = if_else(.data[[code_col]] == "SB0801", "Golden Jubilee", hb_name),
       hb_name = coalesce(hb_name, .data[[code_col]])
     )
 }
@@ -124,7 +126,9 @@ raw <- read_ckan_csv("093f04a5-bb8f-4ce6-9016-d4fa0a912630") %>%
     w4 = x78to91week_wait + x91to104week_wait + x104to117week_wait +
       x117to130week_wait + x130to143week_wait + x143to156week_wait +
       over156week_wait
-  )
+  ) %>%
+  # Blank means "not available" in the source, so drop it: summing would show 0
+  filter(!is.na(w1 + w2 + w3 + w4))
 
 # Some datasets don't carry patient_type; guard against that.
 if (!"patient_type" %in% names(raw)) raw$patient_type <- "All"
@@ -162,7 +166,9 @@ raw_bal <- read_ckan_csv("10dd6ca4-1868-464c-8d20-7f9261070484") %>%
   add_area_name("hbt") %>%
   left_join(specialty_lookup, by = c("specialty" = "specialty")) %>%
   filter(!is.na(specialty_name)) %>%
-  check_totals(specialty == "Z9", hbt, patient_type, date)
+  check_totals(specialty == "Z9", hbt, patient_type, date) %>%
+  # Blank means "not available" in the source, so drop it: summing would show 0
+  filter(!is.na(additions), !is.na(removals))
 
 if (!"patient_type" %in% names(raw_bal)) raw_bal$patient_type <- "All"
 
@@ -252,8 +258,8 @@ raw_diag <- read_ckan_csv("10dfe6f3-32de-4039-84c2-7e7794a06b31") %>%
     waiting_time_group = case_when(
       waiting_time_category %in% c("0-7 days", "8-14 days", "15-21 days", "22-28 days") ~ "0 to 4 weeks",
       waiting_time_category %in% c("29-35 days", "36-42 days", "43-49 days", "50-56 days") ~ "4 to 8 weeks",
-      waiting_time_category %in% c("57-63 days", "64-70 days", "71-77 days", "78-84 days", "85-91 days", "92-182 days") ~ "8 to 18 weeks",
-      waiting_time_category %in% c("183-273 days", "274-364 days") ~ "4 to 12 months",
+      waiting_time_category %in% c("57-63 days", "64-70 days", "71-77 days", "78-84 days", "85-91 days", "92-182 days") ~ "8 to 26 weeks",
+      waiting_time_category %in% c("183-273 days", "274-364 days") ~ "6 to 12 months",
       waiting_time_category == "365 days and over" ~ "Over 1 year",
       TRUE ~ "Other"
     )
